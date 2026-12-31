@@ -6,7 +6,7 @@ import streamlit as st
 from google import genai
 from google.genai import types
 
-# --- DETECCIÓN AUTOMÁTICA DEL LOGO (MAYÚSCULAS O MINÚSCULAS) ---
+# --- DETECCIÓN AUTOMÁTICA DEL LOGO ---
 LOGO_PATH = next(
     (f for f in ["Logo.jpg", "logo.jpg", "Logo.png", "logo.png"] if os.path.exists(f)),
     None,
@@ -19,10 +19,53 @@ st.set_page_config(
     layout="centered",
 )
 
-# --- ESTILO VISUAL PARA DESTACAR EL BOTÓN DE NUEVO PEDIDO ---
+# --- ESTILOS VISUALES (COMPACTO EN MÓVIL + RESALTADO VERDE) ---
 st.markdown(
     """
     <style>
+    /* Reduce el espacio muerto arriba en celulares */
+    .block-container {
+        padding-top: 1rem !important;
+        padding-bottom: 2rem !important;
+    }
+
+    /* Resaltar bloque de grabación por voz */
+    div[data-testid="stAudioInput"] {
+        background-color: #e8f5e9 !important;
+        border: 2px solid #81c784 !important;
+        border-radius: 10px !important;
+        padding: 10px !important;
+        margin-bottom: 8px !important;
+    }
+    div[data-testid="stAudioInput"] label p {
+        color: #1b5e20 !important;
+        font-weight: 600 !important;
+    }
+
+    /* Resaltar bloque de escritura */
+    div[data-testid="stForm"] {
+        background-color: #e8f5e9 !important;
+        border: 2px solid #81c784 !important;
+        border-radius: 10px !important;
+        padding: 12px !important;
+    }
+    div[data-testid="stForm"] label p {
+        color: #1b5e20 !important;
+        font-weight: 600 !important;
+    }
+
+    /* Botón de enviar texto (verde oscuro sólido) */
+    div[data-testid="stFormSubmitButton"] > button {
+        background-color: #2e7d32 !important;
+        color: #ffffff !important;
+        border: none !important;
+        font-weight: 600 !important;
+    }
+    div[data-testid="stFormSubmitButton"] > button:hover {
+        background-color: #1b5e20 !important;
+    }
+
+    /* Botón de empezar pedido nuevo (verde agua suave) */
     div.stButton > button {
         background-color: #e8f5e9 !important;
         color: #1b5e20 !important;
@@ -32,7 +75,6 @@ st.markdown(
     div.stButton > button:hover {
         background-color: #c8e6c9 !important;
         border-color: #4caf50 !important;
-        color: #0d3d12 !important;
     }
     </style>
     """,
@@ -79,9 +121,11 @@ Para las almendras:
 4.- [Opción 4]: $[Precio]
 C2.- Ninguno de los anteriores, CANCELAR este producto
 
-Invita al cliente a decir o escribir simplemente los números o códigos elegidos (ej: "decime o escribí solo el número, o C1/C2 si querés cancelar alguno"). Cuando responda, agrega los elegidos, descarta los cancelados y muestra el pedido actualizado.
-4. Responde siempre en español argentino, con tono cálido, frases cortas y letra clara (muchos clientes son adultos mayores).
-5. IMPORTANTE: Cada vez que ya haya al menos un producto definido en el pedido (incluso si el cliente agrega, quita o modifica algo), incluye al FINAL de tu respuesta el resumen listo para WhatsApp encerrado exactamente entre las etiquetas <<<WHATSAPP>>> y <<<FIN_WHATSAPP>>>. Deja SIEMPRE un renglón en blanco antes de "TOTAL ESTIMADO:".
+4. Al final de tu mensaje, cuando esperes una respuesta o definición del cliente, escribe SIEMPRE la invitación a responder en **negrita**, por ejemplo:
+**Decime o escribí solo los números de lo que querés (por ejemplo: 2 y 10), o C1/C2 si querés cancelar alguno.**
+Cuando el cliente responda (con números, códigos o combinaciones como "100g de cerezas y el 8"), agrega los elegidos, descarta los cancelados y muestra el pedido actualizado.
+5. Responde siempre en español argentino, con tono cálido, frases cortas y letra clara (muchos clientes son adultos mayores).
+6. IMPORTANTE: Cada vez que ya haya al menos un producto definido en el pedido (incluso si el cliente agrega, quita o modifica algo), incluye al FINAL de tu respuesta el resumen listo para WhatsApp encerrado exactamente entre las etiquetas <<<WHATSAPP>>> y <<<FIN_WHATSAPP>>>. Deja SIEMPRE un renglón en blanco antes de "TOTAL ESTIMADO:".
 
 Formato obligatorio dentro de las etiquetas:
 <<<WHATSAPP>>>
@@ -111,9 +155,7 @@ def extraer_bloque_whatsapp(texto: str):
 
 def formatear_chat_markdown(texto: str) -> str:
     """Fuerza saltos de línea visibles en cada opción (1.-, 2.-, C1.-) y respeta los Enter."""
-    # Si la IA pegó dos opciones en la misma línea, las separa con un salto
     texto = re.sub(r"(?<!\n)\s+((?:C?\d+)\.-)", r"\n\1", texto)
-    # Convierte saltos de línea simples en saltos visibles de Markdown (dos espacios + \n)
     lineas = texto.splitlines()
     return "\n".join(f"{l}  " if l.strip() else "" for l in lineas)
 
@@ -135,14 +177,18 @@ def generar_link_whatsapp(mensaje: str) -> str:
     return f"https://wa.me/{NUMERO_WHATSAPP}?text={texto_codificado}"
 
 
-# --- ENCABEZADO CON LOGO ---
+# --- ENCABEZADO COMPACTO CON LOGO ---
 if LOGO_PATH:
     col1, col2, col3 = st.columns([1, 2, 1])
     with col2:
         st.image(LOGO_PATH, use_container_width=True)
 
-st.markdown("<h2 style='text-align: center; margin-top: 0;'>Pedidos a NutriSana</h2>", unsafe_allow_html=True)
-st.write("Tocá el micrófono para **dictar tu pedido** o escribilo abajo. Te armo el presupuesto al instante.")
+st.markdown(
+    "<p style='text-align: center; font-size: 1.05rem; margin-top: 4px; margin-bottom: 12px;'>"
+    "Tocá el <b>MICRÓFONO</b> para dictar tu pedido o <b>ESCRIBILO</b> abajo. "
+    "Te armo el presupuesto al instante.</p>",
+    unsafe_allow_html=True,
+)
 
 if "GEMINI_API_KEY" not in st.secrets:
     st.error("Falta configurar GEMINI_API_KEY en los Secrets de Streamlit.")
@@ -210,18 +256,28 @@ if st.session_state.ultimo_wa:
         use_container_width=True,
     )
 
-st.divider()
+# --- ZONA DE SOLICITUD (VOZ Y TEXTO JUNTOS Y DESTACADOS) ---
+if st.session_state.historial:
+    etiqueta_voz = "🎤 Tocá para responder o agregar algo (volvé a tocar para terminar)"
+    etiqueta_texto = "✍️ O escribí tu respuesta acá (ej: 2 y 10, o C1):"
+    placeholder_texto = "Ej: 7 y 11, o 250g de nueces..."
+else:
+    etiqueta_voz = "🎤 Tocá el micrófono para grabar tu pedido (volvé a tocarlo para terminar)"
+    etiqueta_texto = "✍️ O escribí tu pedido acá:"
+    placeholder_texto = "Ej: medio kilo de nueces y 200g de avena..."
 
-# --- ENTRADA POR VOZ Y TEXTO ---
-audio = st.audio_input("🎤 Tocá acá para grabar tu pedido por voz")
-texto_chat = st.chat_input("O escribí tu pedido acá (ej: medio kilo de nueces y 200g de avena)...")
+audio = st.audio_input(etiqueta_voz)
+
+with st.form("form_pedido_texto", clear_on_submit=True):
+    texto_escrito = st.text_input(etiqueta_texto, placeholder=placeholder_texto)
+    enviado_texto = st.form_submit_button("Enviar mensaje", use_container_width=True)
 
 entrada_procesar = None
 if audio is not None and audio.file_id != st.session_state.ultimo_audio_id:
     st.session_state.ultimo_audio_id = audio.file_id
     entrada_procesar = ("audio", audio.getvalue())
-elif texto_chat:
-    entrada_procesar = ("texto", texto_chat)
+elif enviado_texto and texto_escrito.strip():
+    entrada_procesar = ("texto", texto_escrito.strip())
 
 if entrada_procesar:
     tipo, contenido = entrada_procesar
@@ -245,8 +301,9 @@ if entrada_procesar:
 
     st.rerun()
 
-# Botón destacado para reiniciar pedido
+# --- BOTÓN DE REINICIO AL FINAL DE TODO ---
 if st.session_state.historial:
+    st.markdown("<div style='margin-top: 12px;'></div>", unsafe_allow_html=True)
     if st.button("🔄 Empezar un pedido nuevo", use_container_width=True):
         st.session_state.historial = []
         st.session_state.ultimo_wa = None
