@@ -13,7 +13,7 @@ URL_NUTRISANA = (
     "2PACX-1vQQalLyAjQf428gCk1370q_gFDbdvHxISf7ZJ445PGNcDqWJc1NYZDnCw5uPK7gOcp7FsyHgOti1DEW/pub?output=csv"
 )
 NUMERO_WHATSAPP = "5493513887000"  # <-- Reemplazar por tu WhatsApp real (sin + ni espacios)
-MODELO_GEMINI = "gemini-2.5-flash"
+MODELO_GEMINI = "gemini-3.5-flash-lite"
 
 
 @st.cache_data(ttl=600)
