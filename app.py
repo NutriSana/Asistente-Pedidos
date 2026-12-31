@@ -6,30 +6,49 @@ import streamlit as st
 from google import genai
 from google.genai import types
 
-# --- DETECCIÓN AUTOMÁTICA DEL LOGO ---
+# --- DETECCIÓN AUTOMÁTICA DEL LOGO E ÍCONO ---
 LOGO_PATH = next(
     (f for f in ["Logo.jpg", "logo.jpg", "Logo.png", "logo.png"] if os.path.exists(f)),
+    None,
+)
+ICON_PATH = next(
+    (f for f in ["icono.ico", "Icono.ico", "Logo.jpg", "logo.jpg"] if os.path.exists(f)),
     None,
 )
 
 # --- CONFIGURACIÓN ---
 st.set_page_config(
     page_title="Pedidos a NutriSana",
-    page_icon=LOGO_PATH if LOGO_PATH else "🌿",
+    page_icon=ICON_PATH if ICON_PATH else "🌿",
     layout="centered",
 )
 
-# --- ESTILOS VISUALES (COMPACTO EN MÓVIL + RESALTADO VERDE) ---
+# --- ESTILOS VISUALES ---
 st.markdown(
     """
     <style>
-    /* Reduce el espacio muerto arriba en celulares */
+    /* Margen superior suficiente para que la barra de Streamlit no corte la hojita del logo */
     .block-container {
-        padding-top: 1rem !important;
+        padding-top: 3.5rem !important;
         padding-bottom: 2rem !important;
+        padding-left: 0.75rem !important;
+        padding-right: 0.75rem !important;
     }
 
-    /* Resaltar bloque de grabación por voz */
+    /* Mensajes del chat pegados al margen izquierdo para que entren descripción + precio en 1 línea */
+    div[data-testid="stChatMessage"] {
+        padding: 0.5rem 0.4rem !important;
+        gap: 0.35rem !important;
+    }
+    div[data-testid="stChatMessageAvatarAssistant"] {
+        display: none !important;
+    }
+    div[data-testid="stChatMessageContent"] p {
+        font-size: 0.93rem !important;
+        line-height: 1.45 !important;
+    }
+
+    /* Resaltar bloque de grabación por voz (verde claro) */
     div[data-testid="stAudioInput"] {
         background-color: #e8f5e9 !important;
         border: 2px solid #81c784 !important;
@@ -42,7 +61,7 @@ st.markdown(
         font-weight: 600 !important;
     }
 
-    /* Resaltar bloque de escritura */
+    /* Resaltar bloque de escritura (verde claro) */
     div[data-testid="stForm"] {
         background-color: #e8f5e9 !important;
         border: 2px solid #81c784 !important;
@@ -65,16 +84,17 @@ st.markdown(
         background-color: #1b5e20 !important;
     }
 
-    /* Botón de empezar pedido nuevo (verde agua suave) */
+    /* Botón de empezar pedido nuevo (naranja suave diferenciado) */
     div.stButton > button {
-        background-color: #e8f5e9 !important;
-        color: #1b5e20 !important;
-        border: 1px solid #81c784 !important;
+        background-color: #fff3e0 !important;
+        color: #e65100 !important;
+        border: 1.5px solid #ffb74d !important;
         font-weight: 600 !important;
     }
     div.stButton > button:hover {
-        background-color: #c8e6c9 !important;
-        border-color: #4caf50 !important;
+        background-color: #ffe0b2 !important;
+        border-color: #fb8c00 !important;
+        color: #bf360c !important;
     }
     </style>
     """,
@@ -109,7 +129,7 @@ Tu trabajo es ayudar al cliente a armar su pedido usando EXCLUSIVAMENTE el catá
 REGLAS ESTRICTAS:
 1. Solo cotiza productos que existan en el catálogo. Si algo no está, dilo con amabilidad y sugiere una alternativa del catálogo si hay.
 2. Presta mucha atención a la unidad del catálogo (ej. 100g, 250g, 500g, 1kg, unidad). Si el precio está por 100g y el cliente pide "medio kilo" o "500g", multiplica por 5; si pide "un cuarto", multiplica por 2.5. Muestra siempre el cálculo claro.
-3. Si el cliente pide uno o varios productos ambiguos o con varias presentaciones (ej. "cerezas" y "almendras"), DEBES listar cada opción en un RENGLÓN APARTE con numeración corrida (1.-, 2.-, 3.-...) y cerrar CADA grupo con un código único de cancelación (C1.- para el primer producto, C2.- para el segundo, C3.- para el tercero, etc.), exactamente así:
+3. Si el cliente pide uno o varios productos ambiguos o con varias presentaciones (ej. "cerezas" y "almendras"), DEBES listar cada opción en un RENGLÓN APARTE sin espacios ni guiones antes del número, con numeración corrida (1.-, 2.-, 3.-...) y cerrar CADA grupo con un código único de cancelación (C1.- para el primer producto, C2.- para el segundo, C3.- para el tercero, etc.), exactamente así:
 
 Para las cerezas:
 1.- [Opción 1]: $[Precio]
@@ -154,9 +174,9 @@ def extraer_bloque_whatsapp(texto: str):
 
 
 def formatear_chat_markdown(texto: str) -> str:
-    """Fuerza saltos de línea visibles en cada opción (1.-, 2.-, C1.-) y respeta los Enter."""
+    """Fuerza saltos de línea visibles en cada opción (1.-, 2.-, C1.-) y quita sangrías."""
     texto = re.sub(r"(?<!\n)\s+((?:C?\d+)\.-)", r"\n\1", texto)
-    lineas = texto.splitlines()
+    lineas = [l.lstrip() for l in texto.splitlines()]
     return "\n".join(f"{l}  " if l.strip() else "" for l in lineas)
 
 
