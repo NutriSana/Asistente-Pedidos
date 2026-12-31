@@ -6,19 +6,44 @@ import streamlit as st
 from google import genai
 from google.genai import types
 
+# --- DETECCIÓN AUTOMÁTICA DEL LOGO (MAYÚSCULAS O MINÚSCULAS) ---
+LOGO_PATH = next(
+    (f for f in ["Logo.jpg", "logo.jpg", "Logo.png", "logo.png"] if os.path.exists(f)),
+    None,
+)
+
 # --- CONFIGURACIÓN ---
-LOGO_PATH = "logo.jpg"
 st.set_page_config(
     page_title="Pedidos a NutriSana",
-    page_icon=LOGO_PATH if os.path.exists(LOGO_PATH) else "🌿",
+    page_icon=LOGO_PATH if LOGO_PATH else "🌿",
     layout="centered",
+)
+
+# --- ESTILO VISUAL PARA DESTACAR EL BOTÓN DE NUEVO PEDIDO ---
+st.markdown(
+    """
+    <style>
+    div.stButton > button {
+        background-color: #e8f5e9 !important;
+        color: #1b5e20 !important;
+        border: 1px solid #81c784 !important;
+        font-weight: 600 !important;
+    }
+    div.stButton > button:hover {
+        background-color: #c8e6c9 !important;
+        border-color: #4caf50 !important;
+        color: #0d3d12 !important;
+    }
+    </style>
+    """,
+    unsafe_allow_html=True,
 )
 
 URL_NUTRISANA = (
     "https://docs.google.com/spreadsheets/d/e/"
     "2PACX-1vQQalLyAjQf428gCk1370q_gFDbdvHxISf7ZJ445PGNcDqWJc1NYZDnCw5uPK7gOcp7FsyHgOti1DEW/pub?output=csv"
 )
-NUMERO_WHATSAPP = "5493510000000"  # <-- Reemplazar por tu WhatsApp real (sin + ni espacios)
+NUMERO_WHATSAPP = "5493513887000"
 MODELO_GEMINI = "gemini-3.5-flash-lite"
 
 
@@ -42,12 +67,19 @@ Tu trabajo es ayudar al cliente a armar su pedido usando EXCLUSIVAMENTE el catá
 REGLAS ESTRICTAS:
 1. Solo cotiza productos que existan en el catálogo. Si algo no está, dilo con amabilidad y sugiere una alternativa del catálogo si hay.
 2. Presta mucha atención a la unidad del catálogo (ej. 100g, 250g, 500g, 1kg, unidad). Si el precio está por 100g y el cliente pide "medio kilo" o "500g", multiplica por 5; si pide "un cuarto", multiplica por 2.5. Muestra siempre el cálculo claro.
-3. Si el cliente pide algo ambiguo o existen varias opciones similares (ej. "nueces" y hay varias variedades o pesos), DEBES listarlas numeradas exactamente con este formato y agregar siempre la opción 0 al final:
-   1.- [Producto 1 y presentación]: $[Precio]
-   2.- [Producto 2 y presentación]: $[Precio]
-   3.- [Producto 3 y presentación]: $[Precio]
-   0.- Ninguno de los anteriores, cancelar este producto
-   Invita al cliente a decir o escribir simplemente el número elegido (ej: "decime o escribí solo el número"). Si responde un número (ej: "2" o "el 2"), agrega ese producto al pedido y muestra el pedido actualizado. Si responde "0" o "cero", cancela ese producto y continúa con el resto.
+3. Si el cliente pide uno o varios productos ambiguos o con varias presentaciones (ej. "cerezas" y "almendras"), DEBES listar cada opción en un RENGLÓN APARTE con numeración corrida (1.-, 2.-, 3.-...) y cerrar CADA grupo con un código único de cancelación (C1.- para el primer producto, C2.- para el segundo, C3.- para el tercero, etc.), exactamente así:
+
+Para las cerezas:
+1.- [Opción 1]: $[Precio]
+2.- [Opción 2]: $[Precio]
+C1.- Ninguno de los anteriores, CANCELAR este producto
+
+Para las almendras:
+3.- [Opción 3]: $[Precio]
+4.- [Opción 4]: $[Precio]
+C2.- Ninguno de los anteriores, CANCELAR este producto
+
+Invita al cliente a decir o escribir simplemente los números o códigos elegidos (ej: "decime o escribí solo el número, o C1/C2 si querés cancelar alguno"). Cuando responda, agrega los elegidos, descarta los cancelados y muestra el pedido actualizado.
 4. Responde siempre en español argentino, con tono cálido, frases cortas y letra clara (muchos clientes son adultos mayores).
 5. IMPORTANTE: Cada vez que ya haya al menos un producto definido en el pedido (incluso si el cliente agrega, quita o modifica algo), incluye al FINAL de tu respuesta el resumen listo para WhatsApp encerrado exactamente entre las etiquetas <<<WHATSAPP>>> y <<<FIN_WHATSAPP>>>. Deja SIEMPRE un renglón en blanco antes de "TOTAL ESTIMADO:".
 
@@ -71,15 +103,23 @@ def extraer_bloque_whatsapp(texto: str):
     match = re.search(patron, texto, re.DOTALL)
     if match:
         texto_wa = match.group(1).strip()
-        # Asegura que TOTAL ESTIMADO siempre quede en renglón aparte al final
         texto_wa = re.sub(r"\s*(TOTAL ESTIMADO:)", r"\n\n\1", texto_wa)
         texto_visible = re.sub(patron, "", texto, flags=re.DOTALL).strip()
         return texto_visible, texto_wa
     return texto, None
 
 
+def formatear_chat_markdown(texto: str) -> str:
+    """Fuerza saltos de línea visibles en cada opción (1.-, 2.-, C1.-) y respeta los Enter."""
+    # Si la IA pegó dos opciones en la misma línea, las separa con un salto
+    texto = re.sub(r"(?<!\n)\s+((?:C?\d+)\.-)", r"\n\1", texto)
+    # Convierte saltos de línea simples en saltos visibles de Markdown (dos espacios + \n)
+    lineas = texto.splitlines()
+    return "\n".join(f"{l}  " if l.strip() else "" for l in lineas)
+
+
 def formatear_resumen_markdown(texto_wa: str) -> str:
-    """Fuerza saltos de línea visibles en Streamlit Markdown y resalta el total."""
+    """Fuerza saltos de línea visibles en el resumen y resalta el total."""
     lineas = [l.strip() for l in texto_wa.splitlines()]
     salida = []
     for linea in lineas:
@@ -96,7 +136,7 @@ def generar_link_whatsapp(mensaje: str) -> str:
 
 
 # --- ENCABEZADO CON LOGO ---
-if os.path.exists(LOGO_PATH):
+if LOGO_PATH:
     col1, col2, col3 = st.columns([1, 2, 1])
     with col2:
         st.image(LOGO_PATH, use_container_width=True)
@@ -131,7 +171,7 @@ def consultar_gemini(texto_usuario=None, audio_bytes=None):
         partes_actuales.append(types.Part.from_bytes(data=audio_bytes, mime_type="audio/wav"))
         partes_actuales.append(
             types.Part.from_text(
-                text="Escucha el audio del cliente, entiende su pedido (o el número de opción que eligió) y respóndele siguiendo las reglas."
+                text="Escucha el audio del cliente, entiende su pedido (o los números/códigos C1, C2 que eligió) y respóndele siguiendo las reglas."
             )
         )
     elif texto_usuario:
@@ -153,7 +193,10 @@ def consultar_gemini(texto_usuario=None, audio_bytes=None):
 # --- MOSTRAR CONVERSACIÓN ---
 for msg in st.session_state.historial:
     with st.chat_message(msg["role"]):
-        st.markdown(msg["content"])
+        if msg["role"] == "assistant":
+            st.markdown(formatear_chat_markdown(msg["content"]))
+        else:
+            st.markdown(msg["content"])
 
 # --- BOTÓN DE WHATSAPP SIEMPRE VISIBLE SI HAY PEDIDO ---
 if st.session_state.ultimo_wa:
@@ -202,7 +245,7 @@ if entrada_procesar:
 
     st.rerun()
 
-# Botón para reiniciar pedido
+# Botón destacado para reiniciar pedido
 if st.session_state.historial:
     if st.button("🔄 Empezar un pedido nuevo", use_container_width=True):
         st.session_state.historial = []
