@@ -105,7 +105,7 @@ URL_NUTRISANA = (
     "https://docs.google.com/spreadsheets/d/e/"
     "2PACX-1vQQalLyAjQf428gCk1370q_gFDbdvHxISf7ZJ445PGNcDqWJc1NYZDnCw5uPK7gOcp7FsyHgOti1DEW/pub?output=csv"
 )
-NUMERO_WHATSAPP = "5493513887000"
+NUMERO_WHATSAPP = "54935135201921"
 MODELO_GEMINI = "gemini-3.5-flash-lite"
 
 
